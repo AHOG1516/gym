@@ -166,6 +166,9 @@ textarea{width:100%;min-height:70px;border:1px solid var(--ln);background:var(--
 .btn.ghost{background:var(--soft);color:var(--tx);border:1px solid var(--ln)}
 .btn:disabled{opacity:.6}
 .msg{font-size:13.5px;margin-top:10px;min-height:20px}
+.coach .ch{font-weight:700;font-size:15.5px;margin:2px 0 6px}.coach p{margin:4px 0;font-size:14px;line-height:1.55}
+.coach .cl{margin-top:10px}.coach .cl b{font-size:13px}.coach .cl ul{margin:4px 0 0;padding-left:18px;font-size:14px;line-height:1.55}
+.cbtn{width:100%;margin-top:12px;height:42px;border:0;border-radius:12px;background:var(--c);color:#fff;font-weight:700;font-size:14.5px}.cbtn:disabled{opacity:.6}
 .msg.good{color:var(--ok)}.msg.bad{color:var(--up)}
 ol.steps,ul.steps{margin:8px 0 0;padding-left:20px;font-size:14px}
 .supp h3{margin:0 0 4px;font-size:16px}
@@ -308,14 +311,15 @@ ol.steps,ul.steps{margin:8px 0 0;padding-left:20px;font-size:14px}
 <div id="timer"><span>휴식</span><b id="tleft">0:00</b><button id="tplus" type="button">+30초</button><button id="tstop" type="button">끝</button></div>
 <script>
 "use strict";
-var VERSION = "1.7.0";
-var LS = {cfg:"gym.cfg", sessions:"gym.sessions", queue:"gym.queue", routines:"gym.routines", notes:"gym.notes", body:"gym.body", config:"gym.config", view:"gym.view"};
+var VERSION = "1.8.0";
+var LS = {cfg:"gym.cfg", sessions:"gym.sessions", queue:"gym.queue", routines:"gym.routines", notes:"gym.notes", body:"gym.body", config:"gym.config", view:"gym.view", coach:"gym.coach"};
 var LAB = {"세팅":"set_", "꿀팁":"tip", "주의":"warn"};
 var FEEL = {easy:"쉬움", ok:"적당", hard:"힘듦"};
 
 var R = {}, ORDER = [], ACTIVE = [], rSig = "";   // 루틴 데이터 (시트의 routines/exercises 탭, 없으면 routines.json)
 var sessions = {};                        // id -> {date,routine,ex,memo,updatedAt}
 var notes = {}, body = {};                // 운동별 머신 세팅 메모, 날짜별 체중
+var coach = null, coachBusy = false, coachMsg = "";   // 가장 최근 AI 코치 총평
 var conf = {weeklyGoal:3, programStart:"", changeWeek:5};
 var warns = [];                           // 시트의 루틴 표에서 발견된 문제
 var cur = null;                           // 지금 편집 중인 세션
@@ -370,7 +374,7 @@ function api(body_,opt){
   if(!c)return Promise.reject(new Error("nocfg"));
   body_.token=c.token;
   var ctl=window.AbortController?new AbortController():null;
-  var to=setTimeout(function(){if(ctl)ctl.abort()},25000);
+  var to=setTimeout(function(){if(ctl)ctl.abort()},(opt&&opt.timeout)||25000);
   var init={method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body_),redirect:"follow"};
   if(ctl)init.signal=ctl.signal;
   if(opt&&opt.keepalive)init.keepalive=true;
@@ -456,6 +460,7 @@ function applyList(res){
   notes=n;lsSet(LS.notes,notes);
   body=b;lsSet(LS.body,body);
   if(res.config){lsSet(LS.config,res.config);setConf(res.config)}
+  if("coach" in res){coach=res.coach||null;lsSet(LS.coach,coach)}
   warns=Array.isArray(res.warnings)?res.warnings:[];
   listed=true;
   if(res.routines){
@@ -981,8 +986,76 @@ function bodyCard(){
   if(ref!=null)info+=' · 4주 전보다 '+signed(lastV-ref);
   return h+'<div class="big"><b>'+(+lastV)+'kg</b>'+spark(vals.slice(-20),150,40)+'</div><div class="sub" style="margin-top:6px">'+esc(info)+'</div></div>';
 }
+function coachCard(){
+  var h='<div class="card prog coach" style="--c:#d97706"><h3>🗣️ 코치 피드백'+(coach&&coach.date?' <small>'+esc(coach.date.slice(5).replace("-","/"))+'</small>':'')+'</h3>';
+  if(coach){
+    h+='<div class="ch">'+esc(coach.headline||"")+'</div>'+(coach.summary?'<p>'+esc(coach.summary)+'</p>':'');
+    [["👍 잘한 점",coach.good],["🔧 고칠 점",coach.fix],["➡️ 다음 운동 때",coach.nextTime]].forEach(function(p){
+      if(p[1]&&p[1].length)h+='<div class="cl"><b>'+p[0]+'</b><ul>'+p[1].map(function(t){return"<li>"+esc(t)+"</li>"}).join("")+'</ul></div>';
+    });
+    if(coach.routineChange)h+='<div class="cl"><b>🔄 루틴</b><p>'+esc(coach.routineChange)+'</p></div>';
+  }else h+='<div class="sub">운동한 날 밤 10시에 자동으로 피드백이 와요. 지금 받고 싶으면 아래 버튼을 누르세요.</div>';
+  h+='<button id="coach-btn" class="cbtn"'+(coachBusy||!cfg?' disabled':'')+'>'+(coachBusy?'코치가 기록을 보는 중… (최대 1분)':'지금 피드백 받기')+'</button>';
+  if(coachMsg)h+='<div class="sub" style="margin-top:6px">'+esc(coachMsg)+'</div>';
+  h+='<button id="copy-btn" class="btn ghost" style="width:100%;margin-top:8px">📋 기록 복사 (Claude 등 AI 채팅에 붙여넣기)</button>';
+  return h+'</div>';
+}
+// 최근 4주 기록을 AI 채팅에 붙여넣을 글로 만듦 (휴대폰에 있는 기록만 씀, 서버 필요 없음)
+function coachText(){
+  var cut=new Date(Date.now()-28*864e5).toISOString().slice(0,10),L=[],nm={};
+  Object.keys(R).forEach(function(r){R[r].ex.forEach(function(x){nm[x.id]=x.name})});
+  L.push("나는 헬스 입문자야. 아래 내 운동 기록을 보고 운동별로 잘한 점·고칠 점·다음 무게(숫자로)를 쉬운 말로 알려 줘. 통증·당김 메모가 있는 운동은 무게를 올리지 말고 쉬거나 병원 확인을 권해 줘.","","## 프로그램");
+  ORDER.forEach(function(r){
+    if(!R[r]||R[r].archived)return;
+    L.push("루틴 "+r+" ("+(R[r].title||r)+")");
+    R[r].ex.forEach(function(x){
+      L.push("- "+x.name+": "+x.sets+"세트 × "+x.lo+(x.hi!==x.lo?"~"+x.hi:"")+"회, 증량 "+x.step+"kg"+(notes[x.id]?" · 내 메모: "+notes[x.id]:""));
+      x.items.forEach(function(it){if(it[0]==="피드백")L.push("    지난 피드백: "+it[1])});
+    });
+  });
+  L.push("","## 최근 4주 기록 (무게×횟수, 괄호는 느낌)");
+  Object.keys(sessions).map(function(k){return sessions[k]}).filter(function(s){return s&&s.date>=cut}).sort(function(a,b){return a.date<b.date?-1:1}).forEach(function(s){
+    var ex=[];
+    Object.keys(s.ex||{}).forEach(function(id){
+      var e=s.ex[id]||{};
+      if(e.skip){ex.push("  - "+(e.name||nm[id]||id)+": 건너뜀");return}
+      var st=(e.reps||[]).map(function(r,i){if(!has(r))return"";var w=e.ws&&has(e.ws[i])?e.ws[i]:e.w,f=setF(e,i);return fmtW(w)+"×"+r+(FEEL[f]?"("+FEEL[f]+")":"")}).filter(String);
+      if(st.length)ex.push("  - "+(e.name||nm[id]||id)+": "+st.join(", ")+(e.m?" · 메모: "+String(e.m).replace(/\s*\n+\s*/g," "):""));
+    });
+    if(ex.length)L.push(s.date+" 루틴 "+s.routine+(s.memo?" · 메모: "+s.memo:""),ex.join("\n"));
+  });
+  var bd=Object.keys(body).sort().slice(-8);
+  if(bd.length)L.push("","## 체중",bd.map(function(d){return d+" "+body[d]+"kg"}).join(", "));
+  return L.join("\n");
+}
+function copyCoach(){
+  var t=coachText(),done=function(){coachMsg="복사했어요. claude.ai 채팅창에 붙여넣기 하세요.";renderProg()};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,fallback);else fallback();
+  function fallback(){   // 예전 방식: 숨은 입력칸에 넣고 복사
+    var a=document.createElement("textarea");a.value=t;a.setAttribute("readonly","");a.style.position="fixed";a.style.opacity="0";
+    document.body.appendChild(a);a.select();a.setSelectionRange(0,t.length);
+    var ok=false;try{ok=document.execCommand("copy")}catch(e){}
+    document.body.removeChild(a);
+    if(ok)done();else{coachMsg="복사하지 못했어요.";renderProg()}
+  }
+}
+function askCoach(){
+  if(coachBusy||!cfg)return;
+  flush();coachBusy=true;coachMsg="";renderProg();
+  api({action:"coach"},{timeout:90000}).then(function(j){
+    coachBusy=false;
+    if(j.coach){coach=j.coach;lsSet(LS.coach,coach)}
+    coachMsg=j.cached?"방금 받은 피드백이에요. 몇 분 뒤에 다시 눌러 주세요.":"";
+    wantRefresh=true;pump();   // 운동 카드의 코치 피드백도 새로 받아옴
+    renderProg();
+  },function(e){
+    coachBusy=false;
+    coachMsg=e&&e.message==="unknown action"?"시트의 Apps Script에 Coach.gs를 넣고 새 버전으로 배포해야 해요.":"피드백을 받지 못했어요. 잠시 뒤 다시 눌러 주세요.";
+    renderProg();
+  });
+}
 function renderProg(){
-  var h=bodyCard(),known={},alts={};
+  var h=coachCard()+bodyCard(),known={},alts={};
   ORDER.forEach(function(r){
     h+='<div class="card prog" style="--c:'+esc(color(r))+'"><h3>'+esc(R[r].title||r)+(R[r].archived?' <small>지난 루틴</small>':'')+'</h3>';
     R[r].ex.forEach(function(x){known[x.id]=1;h+=progRow(x.id,x.name)});
@@ -1046,6 +1119,7 @@ function loadDocs(){
   });
 }
 document.querySelector("nav").addEventListener("click",function(ev){var b=ev.target.closest("button");if(b)tab(b.dataset.tab)});
+$("#proglist").addEventListener("click",function(ev){if(ev.target.closest("#coach-btn"))askCoach();if(ev.target.closest("#copy-btn"))copyCoach()});
 $("#gear").addEventListener("click",function(){tab($("#v-set").classList.contains("hide")?"set":"today")});
 $("#status").addEventListener("click",function(){
   if(!cfg||net==="auth"){tab("set");return}
@@ -1213,6 +1287,7 @@ function boot(){
   sessions=lsGet(LS.sessions,{})||{};
   notes=lsGet(LS.notes,{})||{};
   body=lsGet(LS.body,{})||{};
+  coach=lsGet(LS.coach,null);
   setConf(lsGet(LS.config,{})||{});
   view=lsGet(LS.view,"focus")==="list"?"list":"focus";
   queue=lsGet(LS.queue,{})||{};

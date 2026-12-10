@@ -23,6 +23,7 @@
  *  routines   루틴 목록 (직접 고쳐도 됨)
  *  exercises  루틴별 운동 목록 (직접 고쳐도 됨)
  *  config     주간 목표 등 설정 (직접 고쳐도 됨)
+ *  coach      AI 코치 피드백 기록 (Coach.gs 가 있을 때)
  */
 
 // text: 글자 그대로 보관해야 하는 열 번호 (날짜·숫자로 자동 변환되는 것을 막음)
@@ -106,6 +107,8 @@ function handle_(req) {
       return withLock_(function () { saveNote_(req.exId, req.name, req.text); return { ok: true }; });
     case 'body':
       return withLock_(function () { saveBody_(req.date, req.kg); return { ok: true }; });
+    case 'coach':
+      return typeof coachAction_ === 'function' ? coachAction_() : { ok: false, error: 'Coach.gs 파일이 없어요' };
     case 'initRoutines':
       return withLock_(function () { return initRoutines_(req.routines); });
     default:
@@ -250,7 +253,8 @@ function list_() {
     notes: readNotes_(),
     config: readConfig_(),
     routines: r.routines,
-    warnings: r.warnings
+    warnings: r.warnings,
+    coach: typeof coachLatest_ === 'function' ? coachLatest_() : null
   };
 }
 
