@@ -122,7 +122,8 @@ function coachRun_(type) {
     sh.getRange(r, 1, 1, COACH.head.length).setNumberFormat('@').setValues([[
       today, type, source, guard_(res.headline), guard_(text), JSON.stringify(res), new Date().toISOString()
     ]]);
-    coachWriteExercises_(res.exercises, today);
+    // 규칙 피드백은 기구별 무게 칸을 몰라 숫자가 틀릴 수 있어 운동 카드(시트 꿀팁 칸)에는 쓰지 않는다
+    if (source !== 'rules') coachWriteExercises_(res.exercises, today);
   });
 
   if (truthy_(data.config.coachEmail == null ? 'TRUE' : data.config.coachEmail)) {
@@ -313,7 +314,8 @@ function coachRules_(data) {
     var hist = data.sessions.filter(function (s) { return s.ex && s.ex[id] && coachSets_(s.ex[id]).length; });
     if (!hist.length) return;
     var sets = coachSets_(hist[hist.length - 1].ex[id]);
-    var w = sets[0].w;
+    // 첫 세트가 몸풀기일 수 있어 가장 무거운 세트 무게를 씀
+    var w = sets.reduce(function (m, t) { return t.w != null && !isNaN(t.w) && (m == null || t.w > m) ? t.w : m; }, null);
     var allHi = sets.length >= x.sets && sets.every(function (t) { return t.r >= x.hi; });
     var low = sets[0].r < x.lo - 2;
     var msg;
@@ -327,13 +329,13 @@ function coachRules_(data) {
       exFb.push({ id: id, feedback: msg });
       return;
     } else if (allHi) {
-      msg = '모든 세트 목표 달성! 다음엔 ' + coachW_((w || 0) + x.step) + '로 올려 보세요.';
+      msg = '모든 세트 목표 달성! 다음엔 ' + coachW_(w) + '에서 한 칸 올려 보세요.';
       good.push(x.name + ' 목표 달성');
-      next.push(x.name + ' ' + coachW_((w || 0) + x.step));
+      next.push(x.name + ' ' + coachW_(w) + '에서 한 칸 ↑');
     } else if (low) {
-      msg = '첫 세트가 ' + sets[0].r + '회로 목표보다 많이 모자라요. ' + coachW_(Math.max(0, (w || 0) - x.step)) + '로 내려 자세를 잡아요.';
+      msg = '첫 세트가 ' + sets[0].r + '회로 목표보다 많이 모자라요. ' + coachW_(w) + '에서 한 칸 내려 자세를 잡아요.';
       fix.push(x.name + ' 무게가 무거워요');
-      next.push(x.name + ' ' + coachW_(Math.max(0, (w || 0) - x.step)));
+      next.push(x.name + ' ' + coachW_(w) + '에서 한 칸 ↓');
     } else {
       msg = '같은 무게(' + coachW_(w) + ')로 모든 세트 ' + x.hi + '회를 채우는 게 다음 목표예요.';
       next.push(x.name + ' ' + coachW_(w) + ' 유지');
@@ -350,7 +352,7 @@ function coachRules_(data) {
   else fix.unshift('이번 주 ' + weekN + '/' + goal + '회');
   return {
     headline: '이번 주 ' + weekN + '/' + goal + '회 · 다음 무게 정리',
-    summary: '기록을 규칙(모든 세트 목표 달성 → 증량)으로 계산한 피드백이에요. AI 키를 넣으면 더 자세한 코멘트가 붙어요.',
+    summary: 'AI가 응답하지 않아 규칙(모든 세트 목표 달성 → 한 칸 증량)으로 계산한 간단한 피드백이에요. 운동 카드의 코치 피드백은 바꾸지 않았어요.',
     good: good.slice(0, 3), fix: fix.slice(0, 3), nextTime: next.slice(0, 6), exercises: exFb, routineChange: ''
   };
 }
