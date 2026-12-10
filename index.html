@@ -119,6 +119,9 @@ textarea.xm{min-height:46px;margin-top:10px;background:var(--card);font-size:16p
 .sf button{border:1px solid var(--ln);background:var(--soft);border-radius:999px;height:30px;padding:0 13px;font-size:12.5px;font-weight:600;color:var(--mu)}
 .sf button.on{background:var(--c);border-color:var(--c);color:#fff}
 .sf button.on[data-f=hard]{background:var(--up);border-color:var(--up)}
+.wu{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px dashed var(--ln);border-radius:10px;padding:6px 6px 6px 10px;margin-bottom:8px;font-size:13.5px}
+.wu button{flex:none;height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--ln);background:transparent;color:inherit;font-weight:700}
+.wu.on{opacity:.6}.wu.on button{background:var(--c);border-color:var(--c);color:#fff}
 .tips{margin-top:10px;border-top:1px dashed var(--ln);padding-top:8px}
 .tips ul{list-style:none;padding:0;margin:8px 0 0}
 .tips li{display:flex;gap:8px;padding:6px 0;font-size:14px}
@@ -311,7 +314,7 @@ ol.steps,ul.steps{margin:8px 0 0;padding-left:20px;font-size:14px}
 <div id="timer"><span>휴식</span><b id="tleft">0:00</b><button id="tplus" type="button">+30초</button><button id="tstop" type="button">끝</button></div>
 <script>
 "use strict";
-var VERSION = "1.9.0";
+var VERSION = "1.9.1";
 var LS = {cfg:"gym.cfg", sessions:"gym.sessions", queue:"gym.queue", routines:"gym.routines", notes:"gym.notes", body:"gym.body", config:"gym.config", view:"gym.view", coach:"gym.coach"};
 var LAB = {"세팅":"set_", "꿀팁":"tip", "주의":"warn"};
 var FEEL = {easy:"쉬움", ok:"적당", hard:"힘듦"};
@@ -730,7 +733,10 @@ function cardHtml(x,i){
   var last=lastFor(sl.id,cur.date,cur.id),sg=suggest(x,last,sl.alt);
   var note=notes[sl.id]||"";
   // 시트 꿀팁 칸에서 "피드백: …" 줄은 따로 모아 "코치 피드백"으로 접어 보여 줌
-  var fbI=x.items.filter(function(it){return it[0]==="피드백"}),tipI=x.items.filter(function(it){return it[0]!=="피드백"});
+  var fbI=x.items.filter(function(it){return it[0]==="피드백"}),tipI=x.items.filter(function(it){return it[0]!=="피드백"&&it[0]!=="몸풀기"});
+  // "몸풀기: …" 줄은 세트 위에 체크 줄로 보여 줌 (세트로 기록하지 않아 다음 무게 계산에 안 섞임)
+  var wuI=sl.alt?[]:x.items.filter(function(it){return it[0]==="몸풀기"});
+  var wu=wuI.length?'<div class="wu'+(e.wu?" on":"")+'"><span>🔥 몸풀기 · '+esc(wuI[0][1])+'</span><button type="button" class="wubtn">'+(e.wu?"✓ 했어요":"했으면 ✓")+'</button></div>':'';
   var sets="",rows=rowCount(x,e,sl.id);
   for(var s=0;s<rows;s++){
     var v=e.reps[s],f=has(v),sw=setW(e,s);
@@ -759,7 +765,7 @@ function cardHtml(x,i){
     '<div class="last"><span>'+esc(lastText(last))+'</span><span class="badge b-'+sg.kind+'">'+esc(sg.text)+'</span></div>'+
     (last&&last.m?'<div class="lastm">📝 지난번 메모: '+esc(last.m)+'</div>':'')+
     '<div class="sethd"><b class="cnt">'+doneCount(x,e)+'/'+x.sets+'세트</b><span>세트를 마칠 때마다 ✓ · 무게 0 = 기구만</span></div>'+
-    '<div class="sets">'+sets+'</div>'+
+    wu+'<div class="sets">'+sets+'</div>'+
     '<textarea class="xm" data-k="xm" rows="2" placeholder="이 운동 메모 (오늘 자세·느낌 등)">'+esc(e.m||"")+'</textarea>'+
     '<div class="acts"><button type="button" class="addset">+ 세트 추가</button><button type="button" class="skipbtn">건너뛰기</button><button type="button" class="nextbtn">다음 운동 ▶</button></div>'+
     (!sl.alt&&fbI.length?'<details class="tips fb"><summary>🗣️ 코치 피드백</summary><ul>'+fbI.map(function(it){return'<li><span>'+esc(it[1])+'</span></li>'}).join("")+'</ul></details>':'')+
@@ -867,6 +873,10 @@ $("#exlist").addEventListener("click",function(ev){
     auto=false;e.reps=[];delete e.ws;delete e.f;delete e.fs;e.skip=true;swapOpen=-1;markDirty();
     var nx=view==="focus"?nextUndone(i):-1;
     if(nx>=0)goIdx(nx);else{lastExHtml=null;renderToday()}
+  }
+  else if(t.classList.contains("wubtn")){
+    if(e.wu)delete e.wu;else e.wu=1;
+    markDirty();lastExHtml=null;renderToday();
   }
   else if(t.classList.contains("unskip")){
     delete e.skip;markDirty();lastExHtml=null;renderToday();
