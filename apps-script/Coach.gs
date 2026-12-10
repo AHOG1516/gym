@@ -250,7 +250,8 @@ function coachAsk_(key, type, data) {
     '출력은 JSON 하나만. 형식:',
     '{"headline":"20자 안팎 한 줄 요약","summary":"2~4문장 총평","good":["잘한 점, 최대 3개"],"fix":["고칠 점, 최대 3개"],' +
     '"nextTime":["다음 운동 때 할 일, 운동 이름과 무게를 구체적으로, 최대 5개"],' +
-    '"exercises":[{"id":"프로그램 목록의 id 그대로","feedback":"그 운동에 대한 1~2문장. 다음번 무게 제안 포함"}],' +
+    '"exercises":[{"id":"프로그램 목록의 id 그대로","feedback":"그 운동에 대한 1~2문장. 다음번 무게 제안 포함",' +
+    '"nextWeight":"다음 운동 때 쓸 무게(kg) 숫자. 앱이 이 무게를 미리 채운다. 기록에 실제로 쓴 무게이거나 거기에 증량 단위를 더한 값만. 쉬어야 하면 null"}],' +
     '"routineChange":"루틴을 바꿀 때가 됐거나 종목 교체가 필요하면 한두 문장, 아니면 빈 문자열"}',
     'exercises 에는 최근에 기록이 있는 운동만 넣는다.'
   ].join('\n');
@@ -386,20 +387,25 @@ function coachText_(r) {
 function coachWriteExercises_(list, today) {
   if (!list.length) return;
   var map = {};
-  list.forEach(function (e) { map[e.id] = e.feedback; });
+  list.forEach(function (e) { if (e && e.feedback) map[e.id] = e; });
   var sh = sheet_(DEFS.exercises);
   var last = sh.getLastRow();
   if (last < 2) return;
-  var rng = sh.getRange(2, 1, last - 1, 13);
-  var vals = rng.getValues();
+  var vals = sh.getRange(2, 1, last - 1, 15).getValues();
   var stamp = today.slice(5).replace('-', '/');
   vals.forEach(function (row, i) {
-    var id = str_(row[1]);
-    if (!map[id]) return;
+    var e = map[str_(row[1])];
+    if (!e) return;
     // 지난 자동 줄만 바꾸고, 사람이 쓴 "피드백:" 줄과 세팅·꿀팁·주의 줄은 그대로 둔다
     var kept = lines_(row[12]).filter(function (l) { return !COACH_AUTO.test(l); });
-    kept.push('피드백: 🤖(' + stamp + ') ' + map[id]);
+    kept.push('피드백: 🤖(' + stamp + ') ' + e.feedback);
     sh.getRange(i + 2, 13).setNumberFormat('@').setValue(guard_(kept.join('\n')));
+    // 다음 무게: 사람이 오늘(또는 그 뒤 날짜로) 정해 둔 값은 건드리지 않는다
+    var w = num_(e.nextWeight);
+    if (w === '' || w < 0) return;
+    var prev = isDate_(row[14]) ? dateStr_(row[14]) : str_(row[14]);
+    if (prev && !/^🤖/.test(prev) && prev >= today) return;
+    sh.getRange(i + 2, 14, 1, 2).setNumberFormat('@').setValues([[String(w), '🤖' + today]]);
   });
 }
 

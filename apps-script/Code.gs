@@ -40,8 +40,9 @@ var DEFS = {
   exercises: {
     name: 'exercises',
     head: ['루틴 키', 'id (바꾸지 마세요)', '운동 이름', '부위', '세트 수', '횟수 표시', '최소 횟수', '목표 횟수',
-      '시작 무게 안내', '휴식(초)', '증량 단위(kg)', '대체 운동 (쉼표로 구분)', '꿀팁 (한 줄에 "라벨: 내용")'],
-    text: [1, 2, 3, 4, 6, 9, 12, 13]
+      '시작 무게 안내', '휴식(초)', '증량 단위(kg)', '대체 운동 (쉼표로 구분)', '꿀팁 (한 줄에 "라벨: 내용")',
+      '코치 지정 무게(kg)', '지정한 날짜'],
+    text: [1, 2, 3, 4, 6, 9, 12, 13, 15]
   },
   config: {
     name: 'config', head: ['key', 'value', '설명'], text: [1, 2, 3],
@@ -370,7 +371,10 @@ function readRoutines_() {
       items: lines_(r[12]).map(function (line) {
         var m = line.match(/^([^:：]{1,8})[:：]\s*(.+)$/);
         return m ? [m[1].trim(), m[2].trim()] : ['꿀팁', line];
-      })
+      }),
+      // 코치가 정한 다음 무게: 지정한 날짜 이후 첫 운동 한 번에만 앱이 이 무게를 채움
+      next: num_(r[13]),
+      nextDate: isDate_(r[14]) ? dateStr_(r[14]) : str_(r[14]).replace(/^🤖\s*/, '')
     });
   });
 
@@ -506,7 +510,7 @@ function initRoutines_(routines) {
     r.ex.forEach(function (x) {
       eRows.push([guard_(k), guard_(x.id), guard_(x.name), guard_(x.part), int_(x.sets) || 3, guard_(x.reps),
         int_(x.lo), int_(x.hi), guard_(x.start), int_(x.rest) || 90, num_(x.step), guard_((x.alt || []).join(', ')),
-        guard_((x.items || []).map(function (it) { return it[0] + ': ' + it[1]; }).join('\n'))]);
+        guard_((x.items || []).map(function (it) { return it[0] + ': ' + it[1]; }).join('\n')), '', '']);
     });
   });
   if (!eRows.length) throw new Error('no exercises');
