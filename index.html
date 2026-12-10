@@ -314,7 +314,7 @@ ol.steps,ul.steps{margin:8px 0 0;padding-left:20px;font-size:14px}
 <div id="timer"><span>휴식</span><b id="tleft">0:00</b><button id="tplus" type="button">+30초</button><button id="tstop" type="button">끝</button></div>
 <script>
 "use strict";
-var VERSION = "1.9.1";
+var VERSION = "1.9.2";
 var LS = {cfg:"gym.cfg", sessions:"gym.sessions", queue:"gym.queue", routines:"gym.routines", notes:"gym.notes", body:"gym.body", config:"gym.config", view:"gym.view", coach:"gym.coach"};
 var LAB = {"세팅":"set_", "꿀팁":"tip", "주의":"warn"};
 var FEEL = {easy:"쉬움", ok:"적당", hard:"힘듦"};
@@ -588,13 +588,13 @@ function lastText(last){
   (last.reps||[]).forEach(function(r,i){if(has(r)&&num(setW(last,i))===tw&&setF(last,i))tf=setF(last,i)});
   return "지난번 "+last.date.slice(5).replace("-","/")+" · "+(varied?wsx.join("/")+"kg":fmtW(last.w))+" · "+(rs.join("/")||"-")+"회"+(FEEL[tf]&&tf!=="ok"?" · 최고 세트 "+FEEL[tf]:"");
 }
-function freshEntry(x,id,alt){
-  var sg=suggest(x,lastFor(id,cur?cur.date:today(),cur?cur.id:""),alt);
-  return {w:sg.w===""?"":String(sg.w),reps:[]};
-}
+// 다음 목표 무게는 미리 채우지 않고 무게 칸에 흐리게(placeholder)만 보여 준다.
+// 세트를 ✓하거나 횟수를 적을 때 무게 칸이 비어 있으면 그때 목표 무게가 기록된다.
+function freshEntry(){return {w:"",reps:[]}}
+function tgtW(x,sl){var w=suggest(x,lastFor(sl.id,cur.date,cur.id),sl.alt).w;return has(w)?String(w):""}
 function blank(date,r){
   var s={date:date,routine:r,ex:{},memo:""};
-  R[r].ex.forEach(function(x){var sg=suggest(x,lastFor(x.id,date,sid(date,r)),false);s.ex[x.id]={w:sg.w===""?"":String(sg.w),reps:[]}});
+  R[r].ex.forEach(function(x){s.ex[x.id]=freshEntry()});
   return s;
 }
 // 기본 루틴: 그날 기록이 있으면 그 루틴, 없으면 가장 최근 기록의 다음 루틴, 기록이 없으면 첫 루틴
@@ -670,9 +670,9 @@ function doSwap(i,name){
   if(sl.alt)delete cur.ex[sl.id];
   delete cur.ex[x.id];
   if(name&&name!==x.name){
-    var id=altId(name,cur.routine),e=freshEntry(x,id,true);
+    var id=altId(name,cur.routine),e=freshEntry();
     e.sub=x.id;e.name=name;cur.ex[id]=e;
-  }else cur.ex[x.id]=freshEntry(x,x.id,false);
+  }else cur.ex[x.id]=freshEntry();
   swapOpen=-1;markDirty();renderToday();
 }
 
@@ -742,7 +742,7 @@ function cardHtml(x,i){
     var v=e.reps[s],f=has(v),sw=setW(e,s);
     sets+='<div class="set'+(f?" filled":"")+(s>=x.sets?" extra":"")+'" data-s="'+s+'"><span class="sl">'+(s>=x.sets?"+":"")+(s+1)+'</span>'+
       '<button type="button" class="st" data-d="-1" aria-label="무게 내리기">−</button>'+
-      '<input class="sw" inputmode="decimal" type="number" step="0.5" min="0" data-k="sw" value="'+esc(has(sw)?sw:"")+'" placeholder="kg" aria-label="'+(s+1)+'세트 무게">'+
+      '<input class="sw" inputmode="decimal" type="number" step="0.5" min="0" data-k="sw" value="'+esc(has(sw)?sw:"")+'" placeholder="'+(has(sg.w)?esc(String(sg.w)):"kg")+'" aria-label="'+(s+1)+'세트 무게">'+
       '<button type="button" class="st" data-d="1" aria-label="무게 올리기">+</button><span class="u">kg×</span>'+
       '<input inputmode="numeric" type="number" min="0" data-k="rep" value="'+(f?esc(v):"")+'" placeholder="'+x.hi+'" aria-label="'+(s+1)+'세트 횟수">'+
       '<button type="button" class="go">'+(f?"완료":"✓ "+x.hi+"회")+'</button></div>'+
@@ -841,7 +841,7 @@ $("#exlist").addEventListener("input",function(ev){
   if(k!=="sw"&&k!=="rep")return;
   var x=R[cur.routine].ex[+card.dataset.i],e=curSlot(x).e,s=+t.closest(".set").dataset.s;
   if(k==="sw")applyW(card,e,s,t.value);
-  if(k==="rep"){while(e.reps.length<=s)e.reps.push("");e.reps[s]=t.value}
+  if(k==="rep"){while(e.reps.length<=s)e.reps.push("");e.reps[s]=t.value;if(has(t.value)&&!has(setW(e,s))&&tgtW(x,curSlot(x)))applyW(card,e,s,tgtW(x,curSlot(x)))}
   refreshCard(card);markDirty();
 });
 $("#exlist").addEventListener("click",function(ev){
@@ -849,12 +849,14 @@ $("#exlist").addEventListener("click",function(ev){
   var i=+card.dataset.i,x=R[cur.routine].ex[i],sl=curSlot(x),e=sl.e;
   if(t.classList.contains("st")){
     var srow=t.closest(".set"),ss=+srow.dataset.s;
-    var w=Math.max(0,+((num(setW(e,ss))||0)+(+t.dataset.d)*x.step).toFixed(1));
+    var cw=has(setW(e,ss))?setW(e,ss):tgtW(x,sl);   // 비어 있으면 흐린 목표 무게에서 출발
+    var w=Math.max(0,+((num(cw)||0)+(+t.dataset.d)*x.step).toFixed(1));
     applyW(card,e,ss,String(w));markDirty();
   }
   else if(t.classList.contains("go")){
     primeAudio();auto=false;
     var row=t.closest(".set"),s=+row.dataset.s,inp=row.querySelector('input[data-k="rep"]');
+    if(!has(setW(e,s))&&tgtW(x,sl)){applyW(card,e,s,tgtW(x,sl));markDirty()}
     if(inp.value===""){inp.value=x.hi;while(e.reps.length<=s)e.reps.push("");e.reps[s]=String(x.hi);markDirty()}
     refreshCard(card);
     if(s<x.sets-1||i<R[cur.routine].ex.length-1)startTimer(x.rest);
