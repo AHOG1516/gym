@@ -315,7 +315,7 @@ ol.steps,ul.steps{margin:8px 0 0;padding-left:20px;font-size:14px}
 <div id="timer"><span>휴식</span><b id="tleft">0:00</b><button id="tplus" type="button">+30초</button><button id="tstop" type="button">끝</button></div>
 <script>
 "use strict";
-var VERSION = "1.9.3";
+var VERSION = "1.9.4";
 var LS = {cfg:"gym.cfg", sessions:"gym.sessions", queue:"gym.queue", routines:"gym.routines", notes:"gym.notes", body:"gym.body", config:"gym.config", view:"gym.view", coach:"gym.coach"};
 var LAB = {"세팅":"set_", "꿀팁":"tip", "주의":"warn"};
 var FEEL = {easy:"쉬움", ok:"적당", hard:"힘듦"};
@@ -734,10 +734,10 @@ function cardHtml(x,i){
   var last=lastFor(sl.id,cur.date,cur.id),sg=suggest(x,last,sl.alt);
   var note=notes[sl.id]||"";
   // 시트 꿀팁 칸에서 "피드백: …" 줄은 따로 모아 "코치 피드백"으로 접어 보여 줌
-  var fbI=x.items.filter(function(it){return it[0]==="피드백"}),tipI=x.items.filter(function(it){return it[0]!=="피드백"&&it[0]!=="몸풀기"&&it[0]!=="세트규칙"});
-  // "세트규칙: …" 줄은 접지 않고 세트 바로 위에 늘 보여 줌
-  var srI=sl.alt?[]:x.items.filter(function(it){return it[0]==="세트규칙"});
-  var sr=srI.length?'<div class="srule">📏 '+esc(srI[0][1])+'</div>':'';
+  var fbI=x.items.filter(function(it){return it[0]==="피드백"}),tipI=x.items.filter(function(it){return it[0]!=="피드백"&&it[0]!=="몸풀기"&&it[0]!=="세트규칙"&&it[0]!=="자극확인"});
+  // "세트규칙: …"·"자극확인: …" 줄은 접지 않고 세트 바로 위에 늘 보여 줌
+  var srI=sl.alt?[]:x.items.filter(function(it){return it[0]==="세트규칙"||it[0]==="자극확인"});
+  var sr=srI.map(function(it){return '<div class="srule">'+(it[0]==="세트규칙"?"📏 ":"👆 ")+esc(it[1])+'</div>'}).join("");
   // "몸풀기: …" 줄은 세트 위에 체크 줄로 보여 줌 (세트로 기록하지 않아 다음 무게 계산에 안 섞임)
   var wuI=sl.alt?[]:x.items.filter(function(it){return it[0]==="몸풀기"});
   var wu=wuI.length?'<div class="wu'+(e.wu?" on":"")+'"><span>🔥 몸풀기 · '+esc(wuI[0][1])+'</span><button type="button" class="wubtn">'+(e.wu?"✓ 했어요":"했으면 ✓")+'</button></div>':'';
